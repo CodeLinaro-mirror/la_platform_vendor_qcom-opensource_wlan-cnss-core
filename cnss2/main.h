@@ -609,6 +609,9 @@ struct cnss_plat_data {
 
 	enum cnss_driver_mode driver_mode;
 	bool ipa_shared_cb_enable;
+	/* Cached DDR memory info for fast comparison on subsequent boots */
+	u32 prev_ddr_seg_count;
+	u64 prev_ddr_total_size;
 };
 
 #if IS_ENABLED(CONFIG_ARCH_QCOM)
