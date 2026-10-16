@@ -96,6 +96,50 @@ static char *cnss_qmi_mode_to_str(enum cnss_driver_mode mode)
 	}
 };
 
+static int qmi_send_wait(struct qmi_handle *qmi, void *req, void *rsp,
+			 struct qmi_elem_info *req_ei,
+			 struct qmi_elem_info *rsp_ei,
+			 int req_id, size_t req_len,
+			 unsigned long timeout)
+{
+	struct qmi_txn txn;
+	int ret;
+	char *err_msg;
+	struct qmi_response_type_v01 *resp = rsp;
+
+	ret = qmi_txn_init(qmi, &txn, rsp_ei, rsp);
+	if (ret < 0) {
+		err_msg = "Qmi fail: fail to init txn,";
+		goto out;
+	}
+
+	ret = qmi_send_request(qmi, NULL, &txn, req_id,
+			       req_len, req_ei, req);
+	if (ret < 0) {
+		qmi_txn_cancel(&txn);
+		err_msg = "Qmi fail: fail to send req,";
+		goto out;
+	}
+
+	ret = qmi_txn_wait(&txn, timeout);
+	if (ret < 0) {
+		err_msg = "Qmi fail: wait timeout,";
+		goto out;
+	} else if (resp->result != QMI_RESULT_SUCCESS_V01) {
+		err_msg = "Qmi fail: request rejected,";
+		cnss_pr_err("Qmi fail: respons with error:%d\n",
+			    resp->error);
+		ret = -resp->result;
+		goto out;
+	}
+
+	cnss_pr_dbg("req %x success\n", req_id);
+	return 0;
+out:
+	cnss_pr_err("%s req %x, ret %d\n", err_msg, req_id, ret);
+	return ret;
+}
+
 static int cnss_wlfw_ind_register_send_sync(struct cnss_plat_data *plat_priv)
 {
 	struct wlfw_ind_register_req_msg_v01 *req;
@@ -422,6 +466,43 @@ int cnss_wlfw_respond_mem_send_sync(struct cnss_plat_data *plat_priv, int status
 out:
 	kfree(req);
 	kfree(resp);
+	return ret;
+}
+
+int cnss_wlfw_bmps_ctrl_send_sync(struct cnss_plat_data *plat_priv,
+				  bool disable)
+{
+	struct wlfw_bmps_ctrl_req_msg_v01 *req;
+	struct wlfw_bmps_ctrl_resp_msg_v01 *resp;
+	int ret;
+
+	cnss_pr_dbg("Sending BMPS ctrl: disable=%d, state: 0x%lx\n",
+		    disable, plat_priv->driver_state);
+
+	req = kzalloc(sizeof(*req), GFP_KERNEL);
+	if (!req)
+		return -ENOMEM;
+
+	resp = kzalloc(sizeof(*resp), GFP_KERNEL);
+	if (!resp) {
+		kfree(req);
+		return -ENOMEM;
+	}
+
+	req->bmps_state = disable ? QMI_WLFW_BMPS_DISABLE_V01 :
+				    QMI_WLFW_BMPS_ENABLE_V01;
+
+	ret = qmi_send_wait(&plat_priv->qmi_wlfw, req, resp,
+			    wlfw_bmps_ctrl_req_msg_v01_ei,
+			    wlfw_bmps_ctrl_resp_msg_v01_ei,
+			    QMI_WLFW_BMPS_CTRL_REQ_V01,
+			    WLFW_BMPS_CTRL_REQ_MSG_V01_MAX_MSG_LEN,
+			    QMI_WLFW_TIMEOUT_MS);
+	if (ret < 0)
+		cnss_pr_err("Failed to send BMPS ctrl req, err: %d\n", ret);
+
+	kfree(resp);
+	kfree(req);
 	return ret;
 }
 
