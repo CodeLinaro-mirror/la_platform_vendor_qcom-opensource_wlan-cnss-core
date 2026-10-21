@@ -721,6 +721,11 @@ int cnss_wlan_enable(struct device *dev,
 		goto out;
 
 skip_cfg:
+	if ((ret = cnss_bus_config_io_coherency(plat_priv, false))) {
+		cnss_pr_err("Failed to set io coherency regs, ret=%d\n", ret);
+		goto out;
+	}
+
 	ret = cnss_wlfw_wlan_mode_send_sync(plat_priv, mode);
 out:
 	return ret;
@@ -741,6 +746,9 @@ int cnss_wlan_disable(struct device *dev, enum cnss_driver_mode mode)
 	cnss_msi_interrupt_check(plat_priv);
 	ret = cnss_wlfw_wlan_mode_send_sync(plat_priv, CNSS_OFF);
 	cnss_bus_free_qdss_mem(plat_priv);
+
+	if (cnss_bus_config_io_coherency(plat_priv, true))
+		cnss_pr_err("Failed to reset io coherency regs\n");
 
 	return ret;
 }
@@ -4667,10 +4675,25 @@ static void cnss_init_time_sync_period_default(struct cnss_plat_data *plat_priv)
 		CNSS_TIME_SYNC_PERIOD_DEFAULT;
 }
 
+
+#ifdef CONFIG_CNSS_IO_COHERENCY
+static void cnss_init_io_coherency(struct cnss_plat_data *plat_priv)
+{
+	plat_priv->io_coherent_enabled = plat_priv->plat_dev->dev.dma_coherent;
+	cnss_pr_info("IO coherent (DTS default): %s\n",
+		     plat_priv->io_coherent_enabled ? "enabled" : "disabled");
+}
+#else
+static void cnss_init_io_coherency(struct cnss_plat_data *plat_priv)
+{
+}
+#endif
+
 #ifdef CONFIG_CNSS2_X86
 static void cnss_init_control_params(struct cnss_plat_data *plat_priv)
 {
 	plat_priv->ctrl_params.quirks = quirks;
+	cnss_init_io_coherency(plat_priv);
 
 	plat_priv->cbc_enabled = test_bit(ENABLE_CBC, &plat_priv->ctrl_params.quirks);
 
