@@ -12,8 +12,19 @@
 #include <linux/string.h>
 #include <net/sock.h>
 #include <linux/workqueue.h>
-#include <trace/events/sock.h>
 #include <linux/soc/qcom/qmi.h>
+#include <linux/version.h>
+
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 1, 0))
+#define CONST const
+#else
+#define CONST
+#endif
+
+#ifdef CONFIG_WLAN_CNSS_CORE
+#undef EXPORT_SYMBOL
+#define EXPORT_SYMBOL(x)
+#endif
 
 static struct socket *qmi_sock_create(struct qmi_handle *qmi,
 				      struct sockaddr_qrtr *sq);
@@ -306,7 +317,7 @@ EXPORT_SYMBOL_GPL(qmi_add_server);
  * Return: Transaction id on success, negative errno on failure.
  */
 int qmi_txn_init(struct qmi_handle *qmi, struct qmi_txn *txn,
-		 const struct qmi_elem_info *ei, void *c_struct)
+		 CONST struct qmi_elem_info *ei, void *c_struct)
 {
 	int ret;
 
@@ -570,8 +581,6 @@ static void qmi_data_ready(struct sock *sk)
 {
 	struct qmi_handle *qmi = sk->sk_user_data;
 
-	trace_sk_data_ready(sk);
-
 	/*
 	 * This will be NULL if we receive data while being in
 	 * qmi_handle_release()
@@ -739,7 +748,7 @@ EXPORT_SYMBOL_GPL(qmi_handle_release);
 static ssize_t qmi_send_message(struct qmi_handle *qmi,
 				struct sockaddr_qrtr *sq, struct qmi_txn *txn,
 				int type, int msg_id, size_t len,
-				const struct qmi_elem_info *ei,
+				CONST struct qmi_elem_info *ei,
 				const void *c_struct)
 {
 	struct msghdr msghdr = {};
@@ -791,7 +800,7 @@ static ssize_t qmi_send_message(struct qmi_handle *qmi,
  */
 ssize_t qmi_send_request(struct qmi_handle *qmi, struct sockaddr_qrtr *sq,
 			 struct qmi_txn *txn, int msg_id, size_t len,
-			 const struct qmi_elem_info *ei, const void *c_struct)
+			 CONST struct qmi_elem_info *ei, const void *c_struct)
 {
 	return qmi_send_message(qmi, sq, txn, QMI_REQUEST, msg_id, len, ei,
 				c_struct);
@@ -812,7 +821,7 @@ EXPORT_SYMBOL_GPL(qmi_send_request);
  */
 ssize_t qmi_send_response(struct qmi_handle *qmi, struct sockaddr_qrtr *sq,
 			  struct qmi_txn *txn, int msg_id, size_t len,
-			  const struct qmi_elem_info *ei, const void *c_struct)
+			  CONST struct qmi_elem_info *ei, const void *c_struct)
 {
 	return qmi_send_message(qmi, sq, txn, QMI_RESPONSE, msg_id, len, ei,
 				c_struct);
@@ -832,7 +841,7 @@ EXPORT_SYMBOL_GPL(qmi_send_response);
  */
 ssize_t qmi_send_indication(struct qmi_handle *qmi, struct sockaddr_qrtr *sq,
 			    int msg_id, size_t len,
-			    const struct qmi_elem_info *ei,
+			    CONST struct qmi_elem_info *ei,
 			    const void *c_struct)
 {
 	struct qmi_txn txn;
